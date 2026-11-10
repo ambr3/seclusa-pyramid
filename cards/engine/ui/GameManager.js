@@ -375,9 +375,9 @@ export class GameManager {
      *                          chromeBar ALIGN_PARENT_BOTTOM (full width)
      *                          game window + overlays      BELOW menuBar + ABOVE chromeBar
      *
-     * The load-bearing detail: whenever the menu bar is vertical (landscape), the chrome bar
-     * and the playfield are trimmed to stop where the bar begins. That is what keeps the
-     * score/time pills from sliding under it.
+     * The load-bearing detail: in landscape the playfield still stops where the vertical
+     * menu rail begins. The score/time strip does not — it shares the licence footer,
+     * full width, because the rail sits mid-height and the bottom row can run edge to edge.
      */
     computeBoxes() {
         const isLandscape = this.isLandscape();
@@ -385,7 +385,10 @@ export class GameManager {
         const margin = this.layoutMargin();
         const barMargin = DP.barMargin;
         const viewportW = window.innerWidth;
-        const viewportH = Math.max(1, window.innerHeight - this.footHeight());
+        const foot = this.footHeight();
+        const viewportH = Math.max(1, window.innerHeight - foot);
+        // The licence footer's height already includes the home-indicator inset.
+        const bottomInset = foot > 0 ? 0 : bottom;
         // The playfield inset the user asked for: `applyGameLayoutMargins()` only ever calls
         // `params.setMargins(margin, 0, margin, 0)`, so it is a horizontal inset only, and it
         // is applied to params2 alone — i.e. the playfield and the lower overlay.
@@ -400,26 +403,36 @@ export class GameManager {
             const railLeft = menuOnRight
                 ? viewportW - right - barMargin - barWidth
                 : left + barMargin;
-            const availableHeight = Math.max(0, viewportH - top - bottom - barMargin * 2);
+            const availableHeight = Math.max(0, viewportH - top - bottomInset - barMargin * 2);
             const barHeight = Math.min(availableHeight, DP.menuBarLandscapeMaxHeight);
             const barTop = top + barMargin + Math.round((availableHeight - barHeight) / 2);
-            // LEFT_OF / RIGHT_OF pins the far edge to the bar and leaves the near edge on the
-            // parent, so both boxes are trimmed where the vertical bar begins.
-            const chromeLeft = menuOnRight ? left : railLeft + barWidth;
-            const chromeRight = menuOnRight ? railLeft : viewportW - right;
-            const chromeBar = {
-                left: chromeLeft,
-                top: viewportH - bottom - DP.bottomChrome,
-                width: Math.max(0, chromeRight - chromeLeft),
-                height: DP.bottomChrome,
-            };
+            // Playfield still clears the menu rail; the score/time strip does not —
+            // the rail is mid-height, so the bottom row can run edge to edge.
+            const fieldLeft = menuOnRight ? left : railLeft + barWidth;
+            const fieldRight = menuOnRight ? railLeft : viewportW - right;
+            // Score/time share the licence footer's bottom strip — one level, not a
+            // second row sitting on top of the credit line. Full width so Time sits
+            // on the far right (and Score on the far left).
+            const chromeBar = foot > 0
+                ? {
+                    left,
+                    top: viewportH,
+                    width: Math.max(0, viewportW - left - right),
+                    height: foot,
+                }
+                : {
+                    left,
+                    top: viewportH - bottomInset - DP.bottomChrome,
+                    width: Math.max(0, viewportW - left - right),
+                    height: DP.bottomChrome,
+                };
             // params2 adds the layout margin to whichever edge is NOT the RelativeLayout anchor,
             // so a menu on the left pushes the playfield right, and a menu on the right leaves it
             // against the parent edge.
             const playfield = {
-                left: chromeLeft + margin,
+                left: fieldLeft + margin,
                 top,
-                width: Math.max(0, chromeRight - chromeLeft - margin * 2),
+                width: Math.max(0, fieldRight - fieldLeft - margin * 2),
                 height: Math.max(0, chromeBar.top - top),
             };
             return {
@@ -434,7 +447,7 @@ export class GameManager {
                 },
                 chromeBar,
                 playfield,
-                overlayUpper: { left: chromeLeft, top, width: chromeBar.width, height: playfield.height },
+                overlayUpper: { left: fieldLeft, top, width: Math.max(0, fieldRight - fieldLeft), height: playfield.height },
             };
         }
         // ----------------------------------------------------------------- portrait
@@ -563,7 +576,7 @@ export class GameManager {
         };
         place(this.menuBar, boxes.menuBar);
         this.menuBar.classList.toggle('is-vertical', boxes.isLandscape);
-        // The chrome bar is paramsChrome: never margined, trimmed to the vertical menu bar.
+        // The chrome bar is paramsChrome: never margined. In landscape it shares the footer strip.
         place(this.chromeBar, boxes.chromeBar);
         place(this.canvas, boxes.playfield);
         // The lower overlay shares params2 with the playfield; the upper one is params3.
